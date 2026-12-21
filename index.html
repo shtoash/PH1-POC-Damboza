@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Palm Hills One — Interactive experience</title>
+<meta name="description" content="Palm Hills One, West Cairo: the location and drive times, the masterplan from the air, all 573 plots by unit type with plans and renders, and the gallery.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tenor+Sans&family=Nunito+Sans:opsz,wght@6..12,300;6..12,400;6..12,600;6..12,700;6..12,800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-mode="location">
+
+<!-- Masterplan stage: rendered stills + transition films + living loops -->
+<div id="stage" aria-label="Masterplan views">
+  <img class="still" id="st-a" alt="">
+  <img class="still" id="st-b" alt="">
+  <video class="film" id="vd-a" muted playsinline preload="auto"></video>
+  <video class="film" id="vd-b" muted playsinline preload="auto"></video>
+  <div class="shade"></div>
+</div>
+
+<!-- Residences: the aerial cameras (and the plot plan) with every home marked; pan and zoom -->
+<div id="plots" aria-label="Homes on the aerial views">
+  <div class="pm-world" id="pm-world">
+    <img class="cam" id="pm-a" alt="" draggable="false">
+    <div class="pm-marks" id="pm-marks"></div>
+  </div>
+</div>
+
+<!-- Gallery backdrop -->
+<div id="gal-bg" aria-hidden="true"><img id="gb-a" alt=""><img id="gb-b" alt=""></div>
+
+<div id="map" aria-label="Satellite map"></div>
+<div id="tip" class="tip" aria-hidden="true"></div>
+
+<!-- Loader -->
+<div id="loader">
+  <img class="logo" src="assets/brand/logo-on-green.jpg" alt="Palm Hills One">
+  <div class="bar"><i id="ld-bar"></i></div>
+  <div class="pct" id="ld-pct">0%</div>
+  <button class="btn sand enter" id="enter" disabled>Enter the experience</button>
+</div>
+
+<!-- Header -->
+<header class="top ui">
+  <button class="brand" data-go="home" aria-label="Back to masterplan"><small>Palm Hills</small><span>One</span></button>
+  <div class="top-r">
+    <button class="icon-btn" id="fs" aria-label="Full screen"><span data-icon="full"></span></button>
+    <button class="btn sand" data-enquire>Enquire</button>
+  </div>
+</header>
+
+<div class="nav-l ui">
+  <button class="icon-btn" id="back" aria-label="Back"><span data-icon="back"></span></button>
+  <nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
+</div>
+
+<!-- 1 · Masterplan -->
+<section class="panel left ui" id="p-home">
+  <small class="eyebrow"><span data-district></span> · Masterplan</small>
+  <h1>One legacy, newly written</h1>
+  <p id="home-text"></p>
+  <div class="kpis">
+    <div><b id="k-plots">0</b><small>Homes</small></div>
+    <div><b id="k-types">0</b><small>Home types</small></div>
+    <div class="hl"><b id="k-avail">0</b><small>Available now</small></div>
+  </div>
+  <div class="views" id="views" role="group" aria-label="Aerial views"></div>
+  <div class="ctas">
+    <button class="btn sand lg" data-go="units"><span>Find your home</span><span data-icon="next"></span></button>
+    <button class="btn" data-go="gallery">Gallery</button>
+    <button class="btn" data-go="location"><span data-icon="back"></span>Location</button>
+  </div>
+</section>
+<!-- Camera switch (masterplan and residences), above the dock -->
+<div class="view-nav ui" id="view-nav" role="group" aria-label="Camera">
+  <button class="icon-btn" id="vw-prev" aria-label="Previous camera"><span data-icon="back"></span></button>
+  <div class="vw-mid"><span id="vw-name"></span><span class="vw-dots" id="vw-dots"></span></div>
+  <button class="icon-btn" id="vw-next" aria-label="Next camera"><span data-icon="next"></span></button>
+</div>
+
+<!-- 2 · Residences -->
+<section class="panel right ui" id="p-units">
+  <div class="ph">
+    <small class="eyebrow" id="u-eyebrow">Residences</small>
+    <h2 id="u-title">Choose a home type</h2>
+    <p id="u-sum"></p>
+  </div>
+  <div class="filters">
+    <div class="frow"><label>Show</label><div class="chips" id="f-status">
+      <button class="chip on" data-s="all">All plots</button><button class="chip" data-s="available">Available only</button></div></div>
+    <div class="frow"><label for="f-price">Up to <b id="f-price-v"></b></label><input type="range" id="f-price"></div>
+  </div>
+  <div class="ulist" id="u-list"></div>
+</section>
+<div class="pm-ctl ui" id="pm-ctl">
+  <button class="icon-btn" id="pm-zin" aria-label="Zoom in"><span data-icon="plus"></span></button>
+  <button class="icon-btn" id="pm-zout" aria-label="Zoom out"><span data-icon="minus"></span></button>
+  <button class="icon-btn" id="pm-fit" aria-label="Show the whole masterplan"><span data-icon="target"></span></button>
+</div>
+<div class="pm-legend ui" id="pm-legend"></div>
+
+<!-- Details window: a home type, or one plot of it -->
+<aside class="tw ui" id="tw" role="dialog" aria-label="Home details">
+  <button class="icon-btn x" id="tw-x" aria-label="Close details"><span data-icon="close"></span></button>
+  <div class="tw-body" id="tw-body"></div>
+</aside>
+
+<!-- 3 · Gallery -->
+<section class="amen ui" id="p-gal">
+  <div class="amen-head">
+    <div><small class="eyebrow">Gallery</small><h2 id="gal-title">Set in green</h2></div>
+    <div class="amen-ctl">
+      <div class="seg" id="gal-tabs" role="group" aria-label="Gallery">
+        <button data-tab="renders" class="on">Renders</button><button data-tab="homes">Homes</button><button data-tab="films">Films</button>
+      </div>
+      <span id="gal-count"></span>
+      <button class="icon-btn" id="gal-prev" aria-label="Previous"><span data-icon="back"></span></button>
+      <button class="icon-btn" id="gal-next" aria-label="Next"><span data-icon="next"></span></button>
+      <button class="btn" id="gal-tour"></button>
+    </div>
+  </div>
+  <div class="amen-cards" id="gal-cards"></div>
+</section>
+
+<!-- 4 · Location -->
+<section class="loc ui" id="p-loc">
+  <div class="loc-intro">
+    <small class="eyebrow">Welcome to · <span data-district></span></small>
+    <h1>Palm Hills One</h1>
+    <p>Tap a landmark to see the drive from home, or open the project to explore the masterplan, the homes and the gallery.</p>
+    <button class="btn sand lg" data-go="home"><span>Explore the project</span><span data-icon="next"></span></button>
+  </div>
+  <div class="loc-chips" id="loc-chips"></div>
+  <div class="loc-card" id="loc-card" aria-live="polite"></div>
+  <div class="loc-zoom">
+    <button class="icon-btn" id="loc-zin" aria-label="Zoom in"><span data-icon="plus"></span></button>
+    <button class="icon-btn" id="loc-zout" aria-label="Zoom out"><span data-icon="minus"></span></button>
+  </div>
+  <div class="loc-tools">
+    <button class="btn sm" id="loc-pins"><span>Hide landmarks</span></button>
+    <button class="btn sm" id="loc-labels"><span data-icon="text"></span>Labels</button>
+    <button class="btn sm" id="loc-night"><span data-icon="moon"></span>Night</button>
+    <button class="btn sm" id="loc-world"><span data-icon="globe"></span>World</button>
+    <button class="btn sm" id="loc-recenter"><span data-icon="target"></span>Recenter</button>
+  </div>
+</section>
+
+<!-- Dock -->
+<nav class="dock ui" id="dock" aria-label="Sections">
+  <span class="pill"></span>
+  <button data-go="location" class="to-loc"><span data-icon="back"></span><span>Location</span></button>
+  <i class="sep" aria-hidden="true"></i>
+  <button data-go="home"><span data-icon="masterplan"></span><span>Masterplan</span></button>
+  <button data-go="units"><span data-icon="units"></span><span>Residences</span></button>
+  <button data-go="gallery"><span data-icon="image"></span><span>Gallery</span></button>
+</nav>
+
+<p class="sample ui">Sample availability and prices · plot coding not yet confirmed by the client</p>
+
+<!-- Lightbox (plans, renders, films) -->
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Viewer">
+  <button class="icon-btn x" data-close aria-label="Close"><span data-icon="close"></span></button>
+  <button class="icon-btn lb-prev" id="lb-prev" aria-label="Previous"><span data-icon="back"></span></button>
+  <figure id="lb-fig"></figure>
+  <button class="icon-btn lb-next" id="lb-next" aria-label="Next"><span data-icon="next"></span></button>
+</div>
+
+<!-- Enquiry -->
+<div class="modal" id="enquire" role="dialog" aria-modal="true" aria-labelledby="enq-h">
+  <div class="sheet">
+    <button class="icon-btn x" data-close aria-label="Close"><span data-icon="close"></span></button>
+    <small class="eyebrow">Private viewing</small>
+    <h2 id="enq-h">Arrange a visit</h2>
+    <form id="enq-form">
+      <label>Full name<input id="enq-name" name="name" required autocomplete="name"></label>
+      <div class="two">
+        <label>Phone<input id="enq-phone" name="phone" type="tel" required autocomplete="tel"></label>
+        <label>Email<input id="enq-email" name="email" type="email" autocomplete="email"></label>
+      </div>
+      <label>Interested in<select id="enq-interest" name="interest"></select></label>
+      <label>Message<textarea id="enq-msg" name="message" rows="3"></textarea></label>
+      <button class="btn sand lg" type="submit">Send request</button>
+    </form>
+    <div id="enq-done" hidden>
+      <p class="done">Thank you. A sales advisor will call you within one working day.</p>
+      <button class="btn" data-close>Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Loader progress while the first images download (app.js calls __loader.done()).
+  (function () {
+    var p = 0, done = false, bar = document.getElementById('ld-bar'), pct = document.getElementById('ld-pct');
+    function set(v) { bar.style.width = v + '%'; pct.textContent = Math.round(v) + '%'; }
+    var t = setInterval(function () { if (!done) { p += (88 - p) * 0.05; set(p); } }, 60);
+    window.__loader = { done: function () {
+      done = true; clearInterval(t); set(100);
+      document.getElementById('enter').disabled = false; document.getElementById('loader').classList.add('ready');
+    } };
+  })();
+</script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
