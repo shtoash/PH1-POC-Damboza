@@ -37,7 +37,7 @@ body[data-mode=units] #plots { opacity: 1; pointer-events: auto; }
 body[data-mode=gallery] #gal-bg { opacity: 1; pointer-events: auto; cursor: zoom-in; }
 #stage .still, #stage .film, #gal-bg img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .9s var(--ease); }
 #stage .on, #gal-bg img.on { opacity: 1; }
-#stage .film.on { transition-duration: .25s; }
+#stage .film { transition-duration: .25s; }
 #stage .shade { position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(90deg, rgba(16, 26, 22, .72), rgba(16, 26, 22, 0) 46%), linear-gradient(0deg, rgba(16, 26, 22, .55), transparent 28%); }
 #gal-bg img.on { animation: drift 14s linear both; }

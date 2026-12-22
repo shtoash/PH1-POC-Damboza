@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Palm Hills One: click-driven state machine (no scroll-jacking).
-//   location (satellite map, root) → home (masterplan: aerial stills, transition films, living loops)
+//   location (satellite map, root) → home (masterplan: transition films and living loops)
 //   → units (plot map: type → plot → detail with plans and render) · gallery (renders, homes, films)
 // ---------------------------------------------------------------------------
 import { CONFIG as cfg, generateUnits, money } from './config.js';
@@ -34,8 +34,75 @@ const HASH = { home: 'masterplan', units: 'residences', gallery: 'gallery', loca
 const FROM_HASH = Object.fromEntries(Object.entries(HASH).map(([k, v]) => [v, k]));
 
 // ================================================================== masterplan stage
+// The masterplan shows the rendered films, never the stills: each camera rests on a frame of its
+// transition film (or its living loop), and every camera change plays the films between. Two film
+// elements take turns so the next leg can load under the one playing; the loop sits above both.
+// The stills underneath are only a fallback if a video fails.
 const stage = {
-  imgs: [$('#st-a'), $('#st-b')], ia: 0, film: $('#vd-a'), loop: $('#vd-b'),
+  imgs: [$('#st-a'), $('#st-b')], ia: 0, loop: $('#vd-b'),
+  films: [$('#vd-a'), $('#vd-c')], fa: 0, at: '', loads: new Map(),
+  spare() { return this.films[1 - this.fa]; },
+  // Load src into the spare element (or reuse it if it is already there).
+  prep(src) {
+    const el = this.spare();
+    if (el.getAttribute('src') === src && el.readyState >= 2) return Promise.resolve(el);
+    if (this.loads.get(el)?.src === src) return this.loads.get(el).p;
+    const p = new Promise(res => {
+      const done = ok => { el.onloadeddata = el.onerror = null; this.loads.delete(el); res(ok ? el : null); };
+      el.onloadeddata = () => done(true); el.onerror = () => done(false);
+      el.src = src; el.load();
+    });
+    this.loads.set(el, { src, p });
+    return p;
+  },
+  // Put a film element on top of the other one, then hide the one underneath and the loop.
+  show(el) {
+    const old = this.films[this.fa];
+    el.parentNode.insertBefore(el, this.loop);
+    el.classList.add('on');
+    this.fa = this.films.indexOf(el);
+    this.loop.classList.remove('on');
+    if (old !== el) setTimeout(() => old.classList.remove('on'), 300);
+  },
+  seek(el, t) {
+    return new Promise(res => {
+      const g = setTimeout(res, 3000);
+      el.onseeked = () => { el.onseeked = null; clearTimeout(g); res(); };
+      el.currentTime = t;
+    });
+  },
+  // Hold one frame of a film: its first frame or its last.
+  async hold(src, atEnd) {
+    const key = src + (atEnd ? '#end' : '#0');
+    if (this.at === key && this.films[this.fa].classList.contains('on')) return true;
+    const el = await this.prep(src);
+    if (!el) return false;
+    el.pause();
+    await this.seek(el, atEnd ? Math.max(0, el.duration - 0.04) : 0);
+    this.show(el); this.at = key;
+    return true;
+  },
+  // The resting frame of a camera: the top view is the first frame of the film that leaves it.
+  rest(i) {
+    const v = cfg.views;
+    return i === 0 ? this.hold(v[1].film, false) : this.hold(v[i].film, true);
+  },
+  // Play one film leg to its end and keep its last frame; start loading the next leg meanwhile.
+  async play(src, rate = 1, next) {
+    const el = await this.prep(src);
+    if (!el) return false;
+    el.playbackRate = rate;
+    if (el.currentTime) await this.seek(el, 0);
+    const ok = await el.play().then(() => true, () => false);
+    if (!ok) return false;
+    this.show(el); this.at = src + '#end';
+    if (next) setTimeout(() => this.prep(next), 350);
+    await new Promise(res => {
+      const g = setTimeout(res, (el.duration / rate) * 1000 + 3000);
+      el.onended = () => { el.onended = null; clearTimeout(g); res(); };
+    });
+    return true;
+  },
   still(src) {
     const cur = this.imgs[this.ia], nxt = this.imgs[1 - this.ia];
     if (cur.classList.contains('on') && cur.getAttribute('src') === src) return Promise.resolve();
@@ -53,21 +120,15 @@ const stage = {
     el.loop = true;
     if (!el.src.endsWith(v.loop)) el.src = v.loop;
     el.currentTime = 0;
-    el.onplaying = () => { if (S.view === cfg.views.indexOf(v)) el.classList.add('on'); };
+    el.onplaying = () => { if (S.mode === 'home' && !S.viewBusy && S.view === cfg.views.indexOf(v)) el.classList.add('on'); };
     el.play().catch(() => {});
   },
-  playFilm(src) {
-    const el = this.film;
-    return new Promise(res => {
-      let done = false;
-      const end = () => { if (done) return; done = true; clearTimeout(guard); res(); };
-      const guard = setTimeout(end, 30000);
-      el.onended = end; el.onerror = end;
-      el.src = src;
-      el.currentTime = 0;
-      el.oncanplay = () => { el.oncanplay = null; el.play().then(() => el.classList.add('on')).catch(end); };
-      el.load();
-    });
+  // A video failed: show the camera's still instead.
+  async fallback(src) {
+    await this.still(src);
+    this.films.forEach(f => f.classList.remove('on'));
+    this.loop.classList.remove('on');
+    this.at = '';
   },
 };
 
@@ -87,26 +148,23 @@ function renderViews() {
 function stepCam(d) { const n = camCount(); setCam((S.view + d + n) % n); }
 function setCam(i) { return S.mode === 'units' ? camTo(i) : goView(i); }
 
-// One step forward plays the rendered transition film; one step back plays the same film reversed
-// (the *-rev.mp4 copies, rendered backwards in Blender). Any other jump crossfades the stills.
+// Every camera change plays the films: forward legs use the rendered transition, backward legs the
+// same film reversed (the *-rev.mp4 copies). A jump of several cameras chains the legs, a little faster.
 const revFilm = f => f && f.replace(/\.mp4$/, '-rev.mp4');
 async function goView(i) {
   if (S.viewBusy || i === S.view || i < 0 || i >= cfg.views.length) return;
-  const v = cfg.views[i];
-  const film = i === S.view + 1 ? v.film : i === S.view - 1 ? revFilm(cfg.views[S.view].film) : null;
+  const from = S.view, d = i > from ? 1 : -1, legs = [];
+  for (let k = from; k !== i; k += d) legs.push(d > 0 ? cfg.views[k + 1].film : revFilm(cfg.views[k].film));
   S.view = i; S.viewBusy = true;
   renderViews();
-  stage.stopLoop();
-  if (film) {
-    await stage.playFilm(film);
-    await stage.still(v.still);
-    stage.film.classList.remove('on');
-  } else {
-    await stage.still(v.still);
+  stage.loop.pause();
+  const rate = legs.length > 1 ? 1.5 : 1;
+  for (let j = 0; j < legs.length; j++) {
+    if (!(await stage.play(legs[j], rate, legs[j + 1]))) { await stage.fallback(cfg.views[i].still); break; }
   }
   S.viewBusy = false;
   renderViews();
-  if (S.mode === 'home') stage.startLoop(v);
+  if (S.mode === 'home') stage.startLoop(cfg.views[i]);
 }
 
 // ================================================================== residences stage (pan / zoom)
@@ -403,7 +461,7 @@ async function go(mode, { first = false } = {}) {
 
   // Leaving the map: dive to the site, turn north to match the renders, then crossfade.
   if (prev === 'location') {
-    if (!S.entered) await stage.still(cfg.views[0].still);
+    if (!S.entered && !(await stage.rest(0))) await stage.fallback(cfg.views[0].still);
     document.body.classList.add('transit');
     await loc.zoomToSite();
     syncChrome();
@@ -421,7 +479,7 @@ async function go(mode, { first = false } = {}) {
       if (S.mode === 'home') goView(cfg.mainView);   // fly in to the home camera, Aerial view 1
     } else {
       renderViews();
-      await stage.still(cfg.views[S.view].still);
+      if (!S.viewBusy && !(await stage.rest(S.view))) await stage.fallback(cfg.views[S.view].still);
       if (S.mode === 'home' && !S.viewBusy) stage.startLoop(cfg.views[S.view]);
     }
   } else if (mode === 'units') {
@@ -786,14 +844,14 @@ loc.onProject = () => go('home');
 
 window.experience = { go, back, goView, selectType, selectUnit, clearType, openLightbox, map: loc, units, state: S };
 
-// The loader waits for the first still and the plot map.
+// The loader waits for the first film frame and the plot map.
 const pre = src => new Promise(r => { const i = new Image(); i.onload = i.onerror = r; i.src = src; });
-Promise.all([pm.init(), pre(cfg.views[0].still), pre(cfg.views[1].still)]).then(() => window.__loader?.done());
+Promise.all([pm.init(), stage.rest(0)]).then(() => window.__loader?.done());
 stage.loop.preload = 'auto';
 
 $('#enter').onclick = () => {
   document.body.classList.add('entering');
-  setTimeout(() => $('#loader').remove(), 1400);
+  setTimeout(() => $('#loader')?.remove(), 1400);
   S.ready = true;
   document.body.classList.add('ready');
   if (startMode === 'location') go('location', { first: true });
