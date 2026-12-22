@@ -78,8 +78,6 @@ const PLAN = CAMS.length - 1;
 const camCount = () => (S.mode === 'units' ? CAMS.length : cfg.views.length);
 
 function renderViews() {
-  $('#views').innerHTML = cfg.views.map((v, i) =>
-    `<button data-view="${i}" class="${i === S.view ? 'on' : ''}" ${S.viewBusy ? 'disabled' : ''}><img src="${v.still}" alt="">${esc(v.name)}</button>`).join('');
   $('#vw-name').textContent = CAMS[S.view].name;
   $('#vw-dots').innerHTML = CAMS.slice(0, camCount()).map((c, i) =>
     `<button data-cam="${i}" class="${i === S.view ? 'on' : ''}" aria-label="${esc(c.name)}" title="${esc(c.name)}"></button>`).join('');
@@ -308,12 +306,6 @@ function hoverPlot(e) {
 function fillStatic() {
   document.querySelectorAll('[data-district]').forEach(e => (e.textContent = cfg.district));
   document.querySelectorAll('[data-icon]').forEach(e => (e.innerHTML = ICONS[e.dataset.icon] || ''));
-  $('#k-plots').textContent = units.length;
-  $('#k-types').textContent = TYPE_KEYS.length;
-  $('#k-avail').textContent = units.filter(u => u.status === 'available').length;
-  $('#home-text').textContent = `A landscape-led enclave beside Palm Hills October: ${units.length} villas, twin houses and town houses set among water features and gardens, five minutes from the Cairo–Alexandria Desert Road.`;
-
-  $('#views').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) goView(+b.dataset.view); });
   $('#vw-prev').onclick = () => stepCam(-1);
   $('#vw-next').onclick = () => stepCam(1);
   $('#vw-dots').addEventListener('click', e => { const b = e.target.closest('[data-cam]'); if (b) setCam(+b.dataset.cam); });
@@ -460,7 +452,7 @@ const curKey = () => (S.unit ? byId.get(S.unit).typeKey : S.type);
 const defFloor = t => (S.planFloor && t.floors.includes(S.planFloor) ? S.planFloor : t.floors[t.floors.length > 1 ? 1 : 0]);
 
 // ---- details window (a type, or one plot of it)
-function openWin() { S.win = true; document.body.classList.add('win'); renderWin(); $('#tw').classList.add('on'); $('#tw-body').scrollTop = 0; }
+function openWin() { S.win = true; document.body.classList.add('win'); renderWin(); $('#tw').classList.remove('min'); $('#p-units').classList.remove('up'); $('#tw').classList.add('on'); $('#tw-body').scrollTop = 0; }
 function closeWin() {
   if (!S.win) return;
   S.win = false;
@@ -623,11 +615,42 @@ function onUnitsClick(e) {
   } else if (b.dataset.act === 'gallery') { S.gTab = 'homes'; S.gIdx = Math.max(0, TYPE_KEYS.indexOf(k)); go('gallery'); }
 }
 
+// A pull-up sheet: `up` on the list = expanded; `min` on the details window = tucked down.
+function sheet(el, grab, head) {
+  const isTw = el.id === 'tw';
+  const set = up => el.classList.toggle(isTw ? 'min' : 'up', isTw ? !up : up);
+  const isUp = () => (isTw ? !el.classList.contains('min') : el.classList.contains('up'));
+  let y0 = null;
+  [grab, head].filter(Boolean).forEach(h => {
+    h.addEventListener('pointerdown', e => { y0 = e.clientY; });
+    h.addEventListener('pointerup', e => {
+      if (y0 === null) return;
+      const dy = e.clientY - y0; y0 = null;
+      if (Math.abs(dy) > 24) set(dy < 0); else set(!isUp());
+    });
+  });
+}
+
 function bindUnitsPanel() {
   const box = $('#u-list');
   box.addEventListener('click', onUnitsClick);
   $('#tw-body').addEventListener('click', onUnitsClick);
   $('#tw-x').onclick = closeWin;
+  // Phone: the list and the details window are pull-up sheets. Tap the handle (or the list's title) or swipe it.
+  sheet($('#p-units'), $('#u-grab'), $('#p-units .ph'));
+  // Desktop: minimise the list to its title bar; the button (or the title) brings it back.
+  const pu = $('#p-units'), umin = $('#u-min');
+  const setMin = on => {
+    pu.classList.toggle('min', on);
+    umin.innerHTML = ICONS[on ? 'plus' : 'minus'];
+    umin.setAttribute('aria-label', on ? 'Expand the list' : 'Minimise the list');
+    umin.title = on ? 'Expand' : 'Minimise';
+  };
+  umin.onclick = () => setMin(!pu.classList.contains('min'));
+  $('#p-units .ph').addEventListener('click', () => { if (pu.classList.contains('min') && innerWidth > 760) setMin(false); });
+  sheet($('#tw'), $('#tw-grab'), null);
+  // Touching the map tucks the sheets away so the plots stay in view.
+  $('#plots').addEventListener('pointerdown', () => { $('#p-units').classList.remove('up'); $('#tw').classList.add('min'); });
   box.addEventListener('pointerover', e => {
     const b = e.target.closest('[data-unit],[data-type]');
     units.forEach(u => u.el?.classList.remove('hov'));

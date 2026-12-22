@@ -58,23 +58,6 @@
   <nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
 </div>
 
-<!-- 1 · Masterplan -->
-<section class="panel left ui" id="p-home">
-  <small class="eyebrow"><span data-district></span> · Masterplan</small>
-  <h1>One legacy, newly written</h1>
-  <p id="home-text"></p>
-  <div class="kpis">
-    <div><b id="k-plots">0</b><small>Homes</small></div>
-    <div><b id="k-types">0</b><small>Home types</small></div>
-    <div class="hl"><b id="k-avail">0</b><small>Available now</small></div>
-  </div>
-  <div class="views" id="views" role="group" aria-label="Aerial views"></div>
-  <div class="ctas">
-    <button class="btn sand lg" data-go="units"><span>Find your home</span><span data-icon="next"></span></button>
-    <button class="btn" data-go="gallery">Gallery</button>
-    <button class="btn" data-go="location"><span data-icon="back"></span>Location</button>
-  </div>
-</section>
 <!-- Camera switch (masterplan and residences), above the dock -->
 <div class="view-nav ui" id="view-nav" role="group" aria-label="Camera">
   <button class="icon-btn" id="vw-prev" aria-label="Previous camera"><span data-icon="back"></span></button>
@@ -84,6 +67,8 @@
 
 <!-- 2 · Residences -->
 <section class="panel right ui" id="p-units">
+  <button class="grab" id="u-grab" aria-label="Show or hide the list"></button>
+  <button class="icon-btn pmin" id="u-min" aria-label="Minimise the list" title="Minimise"><span data-icon="minus"></span></button>
   <div class="ph">
     <small class="eyebrow" id="u-eyebrow">Residences</small>
     <h2 id="u-title">Choose a home type</h2>
@@ -105,6 +90,7 @@
 
 <!-- Details window: a home type, or one plot of it -->
 <aside class="tw ui" id="tw" role="dialog" aria-label="Home details">
+  <button class="grab" id="tw-grab" aria-label="Show or hide the details"></button>
   <button class="icon-btn x" id="tw-x" aria-label="Close details"><span data-icon="close"></span></button>
   <div class="tw-body" id="tw-body"></div>
 </aside>
